@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Matemàtica — Jocs interactius</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial; margin:0; background:#f6f7fb; color:#111;}
+    header{background:#6b46c1; color:#fff; padding:22px 18px;}
+    header h1{margin:0; font-size:1.4rem;}
+    header p{margin:6px 0 0; opacity:.9}
+    .wrap{max-width:980px; margin:0 auto; padding:18px;}
+    .grid{display:grid; grid-template-columns: 1fr; gap:14px;}
+    @media(min-width:900px){ .grid{grid-template-columns: 360px 1fr;} }
+    .card{background:#fff; border:1px solid #e9e9ef; border-radius:14px; padding:14px; box-shadow:0 4px 10px rgba(0,0,0,.04);}
+    .card h2{margin:0 0 10px; font-size:1.05rem;}
+    label{display:block; font-size:.9rem; color:#444; margin:10px 0 6px;}
+    input{width:100%; padding:10px 12px; border:1px solid #d9d9e3; border-radius:10px; font-size:1rem;}
+    .row{display:flex; gap:10px;}
+    .row > div{flex:1;}
+    button{background:#6b46c1; color:#fff; border:0; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer;}
+    button.secondary{background:#eef0ff; color:#3b2b8a;}
+    .hint{font-size:.9rem; color:#666; margin-top:8px; line-height:1.35;}
+    .games{display:grid; grid-template-columns: 1fr; gap:12px;}
+    @media(min-width:700px){ .games{grid-template-columns: 1fr 1fr;} }
+    a.game{display:block; text-decoration:none; color:inherit; border:1px solid #e9e9ef; border-radius:14px; padding:14px; background:#fff;}
+    a.game:hover{border-color:#c7b7ff; box-shadow:0 8px 18px rgba(0,0,0,.06);}
+    .tag{display:inline-block; background:#f1edff; color:#3b2b8a; font-weight:700; padding:4px 10px; border-radius:999px; font-size:.85rem;}
+    .meta{color:#666; font-size:.92rem; margin-top:8px; line-height:1.35;}
+    .small{font-size:.9rem; color:#666;}
+    footer{padding:18px; color:#666; text-align:center; font-size:.9rem;}
+    .ok{color:#2e7d32; font-weight:700;}
+    .bad{color:#c62828; font-weight:700;}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Matemàtica — Jocs interactius</h1>
+      <p>Tria un joc i acumula punts. Rànquing per grup (ex: <strong>2A-2025</strong>).</p>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="grid">
+      <div class="card">
+        <h2>Identificació</h2>
+
+        <div class="row">
+          <div>
+            <label for="alias">Àlies (sense nom real)</label>
+            <input id="alias" placeholder="Ex: 2A-17 o drac_17" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="classCode">Codi de grup</label>
+            <input id="classCode" placeholder="Ex: 2A-2025" />
+          </div>
+        </div>
+
+        <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+          <button id="saveBtn">Guardar</button>
+          <button class="secondary" id="clearBtn">Esborrar</button>
+        </div>
+
+        <div class="hint">
+          <div><span class="small">Format recomanat:</span> <strong>2A-2025</strong>, <strong>3B-2026</strong>, etc.</div>
+          <div class="small">Àlies: 2–20 caràcters (lletres, números, _ o -).</div>
+          <div id="status" class="hint" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Jocs</h2>
+        <div class="games">
+          <a class="game" href="games/monomis/">
+            <div class="tag">Monomis</div>
+            <div style="margin-top:8px; font-weight:800; font-size:1.05rem;">Suma de monomis</div>
+            <div class="meta">Respon 10 preguntes i guarda el resultat al rànquing del teu grup.</div>
+          </a>
+
+          <a class="game" href="games/fraccions/">
+            <div class="tag">Fraccions</div>
+            <div style="margin-top:8px; font-weight:800; font-size:1.05rem;">Fraccions equivalents</div>
+            <div class="meta">10 nivells. Puntuació amb ratxa. Resultat al rànquing del teu grup.</div>
+          </a>
+        </div>
+
+        <div id="leaderboards" style="margin-top:12px;">
+          <div id="lb-monomis"></div>
+          <div id="lb-fraccions"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Projecte personal — repositori: <strong>matematica</strong></footer>
+
+  <!-- Supabase + shared -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared/mj-config.js"></script>
+  <script src="shared/mj.js"></script>
+
+  <script>
+    const GAME_MONOMIS = "monomis-suma-v1";
+    const GAME_FRACCIONS = "fraccions-equivalents-v1";
+
+    function refreshForm() {
+      const p = MJ.getPlayer();
+      document.getElementById("alias").value = p.alias || "";
+      document.getElementById("classCode").value = p.classCode || "";
+      renderStatus();
+      refreshLeaderboards();
+    }
+
+    function renderStatus(msg, kind) {
+      const p = MJ.getPlayer();
+      const ok = MJ.validAlias(p.alias) && MJ.validClassCode(p.classCode);
+      const el = document.getElementById("status");
+      if (msg) {
+        el.innerHTML = `<span class="${kind === "bad" ? "bad" : "ok"}">${msg}</span>`;
+        return;
+      }
+      if (ok) {
+        el.innerHTML = `<span class="ok">✅ Guardat: ${p.alias} · ${p.classCode}</span>`;
+      } else {
+        el.innerHTML = `<span class="bad">⚠️ Falta àlies o codi de grup (necessari per rànquing).</span>`;
+      }
+    }
+
+    async function refreshLeaderboards() {
+      const p = MJ.getPlayer();
+      if (!MJ.validClassCode(p.classCode)) {
+        document.getElementById("lb-monomis").innerHTML = "";
+        document.getElementById("lb-fraccions").innerHTML = "";
+        return;
+      }
+
+      try {
+        const rows1 = await MJ.loadLeaderboard({ gameId: GAME_MONOMIS, classCode: p.classCode, limit: 10 });
+        MJ.renderLeaderboard("lb-monomis", rows1, { title: "Rànquing — Monomis", subtitle: `Grup ${p.classCode}` });
+      } catch (e) {
+        document.getElementById("lb-monomis").innerHTML = `<div class="hint bad">No puc carregar el rànquing de Monomis (revisa Supabase).</div>`;
+      }
+
+      try {
+        const rows2 = await MJ.loadLeaderboard({ gameId: GAME_FRACCIONS, classCode: p.classCode, limit: 10 });
+        MJ.renderLeaderboard("lb-fraccions", rows2, { title: "Rànquing — Fraccions", subtitle: `Grup ${p.classCode}` });
+      } catch (e) {
+        document.getElementById("lb-fraccions").innerHTML = `<div class="hint bad">No puc carregar el rànquing de Fraccions (revisa Supabase).</div>`;
+      }
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      try {
+        MJ.setPlayer(
+          document.getElementById("alias").value,
+          document.getElementById("classCode").value
+        );
+        renderStatus("✅ Guardat. Ja pots jugar.", "ok");
+        refreshLeaderboards();
+      } catch (e) {
+        renderStatus(e.message || String(e), "bad");
+      }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      localStorage.removeItem("mj_alias");
+      localStorage.removeItem("mj_class");
+      refreshForm();
+    });
+
+    refreshForm();
+  </script>
+</body>
+</html>
